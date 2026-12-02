@@ -1,0 +1,17 @@
+# 构建产物 / 本地缓存
+__pycache__/
+*.py[cod]
+
+# 二进制规则集属于派生产物，由 yaml 转换生成，不入库
+*.mrs
+
+# 下载的数据源
+Indexers-master/
+*.zip
+*.7z
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
