@@ -231,9 +231,10 @@ def main():
         "# 条目: %d" % len(hosts),
         "# 重新生成: python3 build_pt_cn.py",
     ]
-    out.write_text("\n".join(hdr + ["payload:"] +
-                             ["  - '+.%s'" % h for h in sorted(hosts)]) + "\n",
-                   encoding="utf-8")
+    # 显式 newline="\n"，避免 Windows 下被翻译成 CRLF
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(hdr + ["payload:"] +
+                          ["  - '+.%s'" % h for h in sorted(hosts)]) + "\n")
 
     print("zh 定义: %d 个 -> 原始域名 %d" % (defs, len(exact)))
     print("主域上浮: +%d | 手工补充: +%d" % (len(added), len(manual_used)))
