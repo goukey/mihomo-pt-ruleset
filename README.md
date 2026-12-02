@@ -30,8 +30,8 @@ PT 站点的流量有两个特殊要求，普通分流规则满足不了：
 ## 快速开始
 
 ```bash
-git clone https://github.com/<your-name>/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/<your-name>/mihomo-pt-ruleset.git
+cd mihomo-pt-ruleset
 
 # 生成（首次下载数据源约 10 秒，之后走缓存约 1 秒）
 python3 build_pt_cn.py
