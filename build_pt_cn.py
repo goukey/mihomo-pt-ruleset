@@ -18,8 +18,11 @@ import argparse
 import os
 import re
 import shutil
+import socket
 import sys
 import tempfile
+import time
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import date
@@ -29,14 +32,15 @@ HERE = Path(__file__).resolve().parent
 
 # 数据源压缩包。按顺序尝试，前一个失败自动换下一个：
 #   1) 环境变量 PT_MIRROR（填写完整 zip 地址）
-#   2) GitHub 直连
-#   3) 内置加速镜像（作者自建，仅作兜底；若不可用请忽略或自行替换）
+#   2) GitHub 直连（超时设短，被墙时快速失败）
+#   3) 公共加速镜像（第三方服务，仅作兜底，不保证长期可用）
 ZIP_PATH = "Prowlarr/Indexers/archive/refs/heads/master.zip"
 MIRRORS = []
 if os.environ.get("PT_MIRROR"):
-    MIRRORS.append(os.environ["PT_MIRROR"].strip())
-MIRRORS.append("https://github.com/" + ZIP_PATH)
-MIRRORS.append("https://hub.19801122.xyz/https://github.com/" + ZIP_PATH)
+    MIRRORS.append((os.environ["PT_MIRROR"].strip(), 180))
+MIRRORS.append(("https://github.com/" + ZIP_PATH, 20))
+MIRRORS.append(("https://gh-proxy.com/https://github.com/" + ZIP_PATH, 120))
+MIRRORS.append(("https://ghproxy.net/https://github.com/" + ZIP_PATH, 120))
 
 # ---- 手工补充：Prowlarr 未收录但确实存在的国内站（按需增删） ----
 MANUAL = [
@@ -95,42 +99,86 @@ NAME_RE = re.compile(r"(?mi)^name:\s*(.+?)\s*$")
 LINKS_RE = re.compile(r"(?m)^(legacylinks|links):\s*$")
 
 
-def download(url, dst):
+CACHE_HOURS = 24      # 数据源本地缓存时长，用 --refresh 可强制重新下载
+
+
+def reachable(url, timeout=3):
+    """快速探测目标主机 443 端口是否可达，避免在不可达的源上白等超时。"""
+    try:
+        host = urllib.parse.urlparse(url).hostname
+        if not host:
+            return False
+        with socket.create_connection((host, 443), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def download(url, dst, timeout=180):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     req = urllib.request.Request(url, headers={"User-Agent": "pt-ruleset-builder/1.0"})
-    with opener.open(req, timeout=180) as r, open(dst, "wb") as f:
-        shutil.copyfileobj(r, f)
+    with opener.open(req, timeout=timeout) as r, open(dst, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done, mark = 0, -10
+        while True:
+            chunk = r.read(65536)
+            if not chunk:
+                break
+            f.write(chunk)
+            done += len(chunk)
+            if total:
+                pct = done * 100 // total
+                if pct >= mark + 10:
+                    print("  %d%%  %.2f / %.2f MB" % (pct, done / 1048576, total / 1048576),
+                          flush=True)
+                    mark = pct
     return dst.stat().st_size
 
 
-def ensure_src(src):
+def ensure_src(src, refresh=False):
     if src is not None:
         p = Path(src).expanduser()
         if not p.exists():
             raise SystemExit("指定目录不存在: %s" % p)
         return p
     tmp = Path(tempfile.gettempdir()) / "ptbuild"
-    tmp.mkdir(parents=True, exist_ok=True)
     zp = tmp / "indexers.zip"
+    d = tmp / "Indexers-master" / "definitions" / "v11"
+
+    if not refresh and d.exists() and zp.exists():
+        age = (time.time() - zp.stat().st_mtime) / 3600
+        if age < CACHE_HOURS:
+            print("使用本地缓存（%.1f 小时前下载，--refresh 可强制更新）" % age)
+            return d
+
+    tmp.mkdir(parents=True, exist_ok=True)
     last = None
-    for url in MIRRORS:
+    ok = False
+    for url, timeout in MIRRORS:
+        if not reachable(url):
+            print("跳过（不可达）: %s" % urllib.parse.urlparse(url).hostname)
+            continue
         try:
             print("下载: %s" % url)
-            size = download(url, zp)
+            size = download(url, zp, timeout)
             if size > 100_000:
+                print("  完成: %.2f MB" % (size / 1048576))
+                ok = True
                 break
             last = "文件过小 (%d 字节)" % size
         except Exception as e:                      # noqa: BLE001
             last = repr(e)
             print("  失败: %s" % last)
-    else:
-        raise SystemExit("全部镜像均失败: %s" % last)
+    if not ok:
+        raise SystemExit("全部下载源均失败，最后一个错误: %s" % last)
+
+    if d.exists():
+        shutil.rmtree(d.parent, ignore_errors=True)
     with zipfile.ZipFile(zp) as z:
         z.extractall(tmp)
-    d = tmp / "Indexers-master" / "definitions" / "v11"
     if not d.exists():
         raise SystemExit("解压后未找到 definitions/v11")
-    print("定义库: %s" % d)
+    print("数据源: %s" % d)
     return d
 
 
@@ -205,10 +253,11 @@ def main():
     ap.add_argument("--src", help="已解压的 definitions/v11 目录，省略则自动下载")
     ap.add_argument("--out", help="输出 yaml 路径，默认 <脚本目录>/ruleset/PT.yaml")
     ap.add_argument("--list", action="store_true", help="只打印域名，不写文件")
+    ap.add_argument("--refresh", action="store_true", help="忽略本地缓存，强制重新下载数据源")
     ap.add_argument("pos_src", nargs="?", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
-    src = ensure_src(args.src or args.pos_src)
+    src = ensure_src(args.src or args.pos_src, args.refresh)
     exact, defs, _ = parse(src)
     hosts, added, manual_used = build(exact)
 

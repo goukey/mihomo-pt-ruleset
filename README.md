@@ -25,6 +25,7 @@ PT 站点的流量有两个特殊要求，普通分流规则满足不了：
 - **跨平台**：Windows / Linux / macOS，路径与参数写法一致
 - **自动跟进上游**：数据来自每日同步的 `Prowlarr/Indexers`，仓库自带每周自动更新的 workflow
 - **只收内地站**：按 indexer 定义里的 `language: zh*` 判断，而不是靠域名后缀猜
+- **快**：数据源缓存 24 小时，重复运行约 1 秒；首次生成约 10 秒
 
 ## 快速开始
 
@@ -32,7 +33,7 @@ PT 站点的流量有两个特殊要求，普通分流规则满足不了：
 git clone https://github.com/<your-name>/<repo-name>.git
 cd <repo-name>
 
-# 生成（自动下载数据源，约 5 秒）
+# 生成（首次下载数据源约 10 秒，之后走缓存约 1 秒）
 python3 build_pt_cn.py
 ```
 
@@ -96,8 +97,15 @@ Windows 下 `mihomo` 换成 `mihomo.exe`。
 | `--out <path>` | 指定输出文件，目录不存在会自动创建 |
 | `--src <path>` | 使用本地已解压的 `definitions/v11` 目录，跳过下载 |
 | `--list` | 只把域名打印到标准输出，不写文件 |
+| `--refresh` | 忽略本地缓存，强制重新下载数据源（缓存有效期 24 小时） |
 
-网络受限时可用环境变量指定镜像（值为完整 zip 地址）：
+下载源按以下顺序尝试，前一个不通自动换下一个：
+
+1. 环境变量 `PT_MIRROR`（若设置）
+2. GitHub 直连（超时 20 秒，被墙时快速跳过）
+3. 公共加速镜像 `gh-proxy.com`、`ghproxy.net`
+
+网络受限时可用环境变量自行指定镜像（值为完整 zip 地址）：
 
 ```bash
 export PT_MIRROR="https://your-mirror/https://github.com/Prowlarr/Indexers/archive/refs/heads/master.zip"
