@@ -30,7 +30,7 @@ PT 站点的流量有两个特殊要求，普通分流规则满足不了：
 ## 快速开始
 
 ```bash
-git clone https://github.com/<your-name>/mihomo-pt-ruleset.git
+git clone https://github.com/goukey/mihomo-pt-ruleset.git
 cd mihomo-pt-ruleset
 
 # 生成（首次下载数据源约 10 秒，之后走缓存约 1 秒）
@@ -51,6 +51,46 @@ payload:
 ```
 
 `+.域名` 是 Clash 域名通配符，匹配该域本身及所有层级子域，因此 provider 必须声明 `behavior: domain`。
+
+## 直接用现成结果
+
+仓库里已经提交了生成好的 `ruleset/PT.yaml` 和 `ruleset/PT.mrs`，每周由 Actions 自动刷新。不想本地生成的话，直接取用即可。
+
+**方式一：订阅（推荐，跟随仓库每周更新）**
+
+```yaml
+rule-providers:
+  PT:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/goukey/mihomo-pt-ruleset/main/ruleset/PT.mrs
+    path: ./ruleset/PT.mrs
+    interval: 86400
+```
+
+**方式二：下载到本地**（不联网更新，把 `PT.mrs` 放进工作目录的 `ruleset/` 下）
+
+```yaml
+  PT:
+    type: file
+    behavior: domain
+    format: mrs
+    path: ./ruleset/PT.mrs
+```
+
+两种方式都还需要在下面两处引用：
+
+```yaml
+dns:
+  fake-ip-filter:
+    - RULE-SET,PT,real-ip
+
+rules:
+  - RULE-SET,PT,DIRECT        # 建议靠前，早于广告拦截与代理规则
+```
+
+> 用 yaml 版就把上面两处的 `format`/`path` 换成 `yaml` + `./ruleset/PT.yaml`，订阅地址换成 `.../main/ruleset/PT.yaml`。
 
 ## 接入 mihomo
 
@@ -174,7 +214,7 @@ curl http://127.0.0.1:9090/providers/rules
 ## 常见坑
 
 1. **`format` 必须与文件真实格式一致**。`format: mrs` 配 `.yaml`（或反之）会加载失败，报错很不明显。
-2. **yaml 与 mrs 会不同步**。改了 yaml 忘了转 mrs，配置照常启动、不报任何错，实际用的还是旧列表。
+2. **yaml 与 mrs 会不同步**。手动改了 `PT.yaml` 却忘了转 mrs，配置照常启动、不报任何错，实际用的还是旧列表——改完记得跑一次 `convert-ruleset`。仓库的 Actions 每次都会同时更新两者，用订阅方式的话不存在这个问题。
 3. **`-t` 通过 ≠ 列表生效**。`-t` 只校验结构，不加载 provider 内容。
 4. **`path` 相对 mihomo 工作目录**，不是相对配置文件位置。
 5. **不需要 `url` / `interval`**。本地文件没有远程更新，保持更新靠重跑脚本或依赖本仓库的 workflow。
@@ -184,13 +224,14 @@ curl http://127.0.0.1:9090/providers/rules
 ```
 .
 ├── build_pt_cn.py          生成脚本
-├── ruleset/PT.yaml         生成的规则集（入库）
-├── .github/workflows/      每周自动更新
+├── ruleset/PT.yaml         规则集源文件（入库）
+├── ruleset/PT.mrs          二进制版本（入库，由 CI 用固定内核转换）
+├── .github/workflows/      每周自动更新 yaml 并重新生成 mrs
 ├── README.md
 └── LICENSE
 ```
 
-`ruleset/PT.mrs` 属于派生产物，已在 `.gitignore` 中排除，需自行转换生成。
+CI 里 mihomo 版本固定在 workflow 的 `MIHOMO_VERSION`，保证 mrs 输出可复现；升级内核时改那一行即可。
 
 ## 数据来源与声明
 

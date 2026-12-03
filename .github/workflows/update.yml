@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # 固定内核版本，保证 mrs 输出可复现。
+  # 需要升级时改这里，并确认 convert-ruleset 的子命令没有变化。
+  MIHOMO_VERSION: v1.19.34
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -21,17 +26,30 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Generate ruleset
+      - name: Generate yaml
         run: python build_pt_cn.py
+
+      - name: Install mihomo
+        run: |
+          set -euo pipefail
+          echo "安装 mihomo ${MIHOMO_VERSION}"
+          curl -sSLf -o mihomo.gz \
+            "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-amd64-compatible-${MIHOMO_VERSION}.gz"
+          gunzip -f mihomo.gz
+          chmod +x mihomo
+          ./mihomo -v
+
+      - name: Convert to mrs
+        run: ./mihomo convert-ruleset domain yaml ruleset/PT.yaml ruleset/PT.mrs
 
       - name: Commit if changed
         run: |
-          if git diff --quiet -- ruleset/PT.yaml; then
+          if git diff --quiet -- ruleset/PT.yaml ruleset/PT.mrs; then
             echo "列表无变化，跳过提交"
             exit 0
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ruleset/PT.yaml
+          git add ruleset/PT.yaml ruleset/PT.mrs
           git commit -m "chore: refresh PT ruleset ($(date -u +%F))"
           git push

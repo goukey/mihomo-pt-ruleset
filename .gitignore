@@ -2,8 +2,10 @@
 __pycache__/
 *.py[cod]
 
-# 二进制规则集属于派生产物，由 yaml 转换生成，不入库
+# 其余位置的 mrs 视为派生产物不入库；
+# 本仓库的 ruleset/PT.mrs 由 CI 生成并随仓库分发，需要保留
 *.mrs
+!ruleset/PT.mrs
 
 # 下载的数据源
 Indexers-master/
