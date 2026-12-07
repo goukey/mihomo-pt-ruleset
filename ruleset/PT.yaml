@@ -1,7 +1,7 @@
 # 国内 PT 站点域名列表 | mihomo rule-provider (behavior: domain)
-# 生成日期: 2026-12-02
+# 生成日期: 2026-12-07
 # 范围: 仅中国内地 PT 站，境外站已剔除
-# 来源: Prowlarr/Indexers definitions/v11 中 type=private 且 language=zh* 的 135 个定义
+# 来源: Prowlarr/Indexers definitions/v11 中 type=private 且 language=zh* 的 136 个定义
 #       + 手工补充 26 个（见脚本 MANUAL 列表）
 # 处理: 去 www / 去端口 / 子域上浮主域(跳过 .edu .gov 等机构域) / 去冗余子域
 # 条目: 149
